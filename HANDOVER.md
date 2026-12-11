@@ -1,0 +1,60 @@
+# TaxStrategyPlanner Handover
+
+## Current baseline
+
+- Active file: `tax_planner.py`
+- Run: `python3 tax_planner.py`
+- Launcher: `./run.sh start|stop|restart|status`
+- URL: `http://127.0.0.1:8767`
+- Stack: Python standard library plus a self-contained HTML/CSS/JavaScript UI
+- Persistence: local JSON scenario files; optional cache at `~/.tax_planner/tax_rules_cache.json`
+
+## Implemented
+
+- 2024, 2025, 2026, and projected 2027 selector
+- All 50 states plus DC selector
+- California-backed state calculation plus no-income-tax and flat-tax handling
+- Single, MFJ, and MFS federal filing logic
+- Federal and California standard deductions and 2026 brackets
+- Federal 2026 Child Tax Credit and Other Dependent Credit
+- Federal and California child/dependent care estimates
+- California dependent exemption and young-child credit estimates
+- Separate mortgage interest and SALT inputs
+- 2026-style SALT cap and MAGI phaseout
+- Federal withholding/estimated payments and state-tax-paid inputs
+- LTCG/qualified-dividend estimate with 0%/15%/20% tiers
+- 3.8% Net Investment Income Tax estimate
+- Paystub inputs: RSU/stock comp + DEU, ESPP disqualifying disposition, imputed income, CA SDI
+- Payroll taxes derived from inputs (cash wages + stock comp + imputed - Section 125 - Dependent Care FSA); no separate W-2 wages field
+- Withholding projection (YTD + remaining paychecks), RSU under-withholding warning, 401(k) limit warning
+- SALT: CA SDI, prior-year state tax paid, and sales-tax-vs-income-tax comparison
+- LTCG is included in AGI; ordinary brackets apply to taxable income minus LTCG
+- Optional 0.5% AGI charitable floor toggle
+- Optional 35% itemized-deduction-value toggle
+- Sequential charitable/K-1 entry calculation
+- Up/down entry reordering
+- JSON scenario export/import
+- Auto-save/restore of inputs to `~/.tax_planner/scenario.json` via `GET/POST /api/scenario` (localhost Host/Origin checked, 1 MB limit, 0600 file); lives outside the repo
+- Federal SALT uses state tax actually paid (YTD + projected remaining withholding) when entered, otherwise the estimated liability
+- Offline/local rules-cache endpoint
+
+## Charitable deduction behavior
+
+Charitable entries remain strictly ordered. Each entry uses the selected federal and California category limits; federal cash/public-charity entries, 50%-limit entities, appreciated-property/K-1 entries, and 20%-limit entities are not incorrectly collapsed into one 50% total. Excess federal/California deductions are shown as carryforward estimates. Category carryforward periods and eligibility remain subject to final tax guidance.
+
+## Tax-paid behavior
+
+Federal and state tax-paid/withheld fields default to `$0` when blank or negative. They are subtracted from the corresponding estimated liability to show balance due or refund. They do not replace withholding forms or estimated-payment calculations.
+
+## State estimation status
+
+California uses its dedicated table. Alaska, Florida, Nevada, New Hampshire, South Dakota, Tennessee, Texas, Washington, and Wyoming use a no-broad-individual-income-tax assumption. Several states use documented flat rates; remaining states use a clearly labeled generic progressive estimate. These generic estimates are planning tools only and are not a substitute for state-specific tables.
+
+## Next verification work
+
+- Replace generic progressive state estimates with authoritative 2024-2027 state tables
+- Confirm 2027 projected federal and state thresholds
+- Non-CA state disability (SDI/PFL) inputs; Additional Medicare uses the $250k MFJ liability threshold while employers withhold from $200k
+- Persist saved scenarios by default
+- Add official tax-rule feed and version-signature verification
+- Add automated browser and calculation tests
