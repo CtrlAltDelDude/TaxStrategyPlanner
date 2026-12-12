@@ -52,3 +52,5 @@ This is a planning estimate, not tax advice or a substitute for a qualified prep
 Enter a **Total Charitable Budget** in section 4. The planner splits it equally across every combination of your donation entries (2^N-1; capped at 3 entries per combination when you have more than 10) and ranks them by net benefit (tax saved minus amount contributed). Carryforward value is not counted.
 
 Each entry has **Cash Back Later (%)** (share of the contribution you expect to recover, undiscounted) which is added to net benefit, and **Max Entries per Combination** limits combination size (blank = all).
+
+Each entry also has a **Fee ($)** (non-deductible, subtracted from net benefit, charged once per entry used in a combination).

@@ -64,7 +64,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   .donation-row {
     background: var(--card-alt); border: 1px solid var(--border); border-radius: 10px;
     padding: 12px; margin-bottom: 10px; display: grid;
-    grid-template-columns: 32px 1.35fr 0.95fr 0.8fr 0.9fr 1fr 1fr auto; gap: 8px; align-items: end;
+    grid-template-columns: 32px 1.35fr 0.95fr 0.8fr 0.9fr 0.8fr 1fr 1fr auto; gap: 8px; align-items: end;
   }
   @media (max-width: 820px) { .donation-row { grid-template-columns: 1fr 1fr; } }
   .order-badge {
@@ -366,6 +366,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
               <th>Fed + State Tax</th>
               <th>Tax Saved</th>
               <th>Cash Back Later</th>
+              <th>Fees</th>
               <th>Net Benefit</th>
             </tr>
           </thead>
@@ -629,6 +630,10 @@ function renderDonations() {
         <input type="number" value="${d.mult || ''}" placeholder="1" step="0.05" oninput="updateDonation(${d.id}, 'mult', parseFloat(this.value)||0)" />
       </div>
       <div>
+        <label>Fee ($)</label>
+        <input type="number" value="${d.fee || ''}" placeholder="0" step="100" title="Non-deductible fee paid for this entry (counted as a cost)" oninput="updateDonation(${d.id}, 'fee', parseFloat(this.value)||0)" />
+      </div>
+      <div>
         <label>Cash Back Later (%)</label>
         <input type="number" value="${d.returnPct || ''}" placeholder="0" step="5" title="Share of the contribution you expect to get back later (e.g., 100 if the investment is returned)" oninput="updateDonation(${d.id}, 'returnPct', parseFloat(this.value)||0)" />
       </div>
@@ -662,7 +667,7 @@ function renderDonations() {
 }
 
 function addDonationRow() {
-  donations.push({ id: nextId++, name: "", amount: 0, mult: 1.0, returnPct: 0, fedPct: 0.30, caPct: 0.30 });
+  donations.push({ id: nextId++, name: "", amount: 0, mult: 1.0, returnPct: 0, fee: 0, fedPct: 0.30, caPct: 0.30 });
   renderDonations();
   recalculate();
 }
@@ -685,7 +690,7 @@ function moveDonation(id, delta) {
 function updateDonation(id, field, val) {
   const item = donations.find(d => d.id === id);
   if (item) {
-    if (field === "amount" || field === "mult" || field === "returnPct") {
+    if (field === "amount" || field === "mult" || field === "returnPct" || field === "fee") {
       item[field] = Math.max(0, val);
     } else {
       item[field] = val;
@@ -974,10 +979,11 @@ function calculate(dons, silent) {
     : caTax;
   const charityTaxSavings = (baseFedTax + baseCaTax) - (fedTax + caTax);
   const totalCashOutlay = dons.reduce((sum, d) => sum + (d.amount || 0), 0);
+  const totalFees = dons.reduce((sum, d) => sum + (d.fee || 0), 0);
 
   if (silent) {
     return {
-      totalTax, incomeTax: fedTax + caTax, charityTaxSavings, totalCashOutlay,
+      totalTax, incomeTax: fedTax + caTax, charityTaxSavings, totalCashOutlay, totalFees,
       generated: fedCharity.generated, fedAllowed: fedCharity.allowed, caAllowed: caCharity.allowed,
       carryforward: fedCharity.carryforward
     };
@@ -1073,10 +1079,10 @@ function calculate(dons, silent) {
     `;
   }
 
-  const netArbitrage = charityTaxSavings - totalCashOutlay;
+  const netArbitrage = charityTaxSavings - totalCashOutlay - totalFees;
   document.getElementById("strategyNote").innerHTML = donations.length === 0
     ? `Add charitable or K-1 contributions above to see your sequential AGI cap usage and net tax savings.`
-    : `<strong>Charitable / K-1 Impact:</strong> ${fmt(totalCashOutlay)} contributed generated <strong>${fmt(fedCharity.generated)}</strong> in deductions, cutting 2026 tax by <strong>${fmt(charityTaxSavings)}</strong> (${netArbitrage >= 0 ? `<span style="color:var(--green)">+${fmt(netArbitrage)} net cash-flow gain</span>` : `${fmt(netArbitrage)} net after-tax cost`}${fedCharity.carryforward > 0 ? `, plus ${fmt(fedCharity.carryforward)} in federal 5-yr carryforward` : ""}).`;
+    : `<strong>Charitable / K-1 Impact:</strong> ${fmt(totalCashOutlay)} contributed${totalFees > 0 ? ` plus ${fmt(totalFees)} in fees` : ""} generated <strong>${fmt(fedCharity.generated)}</strong> in deductions, cutting 2026 tax by <strong>${fmt(charityTaxSavings)}</strong> (${netArbitrage >= 0 ? `<span style="color:var(--green)">+${fmt(netArbitrage)} net cash-flow gain</span>` : `${fmt(netArbitrage)} net after-tax cost`}${fedCharity.carryforward > 0 ? `, plus ${fmt(fedCharity.carryforward)} in federal 5-yr carryforward` : ""}).`;
 }
 
 function collectScenario() {
@@ -1152,7 +1158,7 @@ function renderCombos() {
   const total = Math.max(0, num("totalCharity"));
   const entries = donations.filter(d => (d.mult || 0) > 0);
   if (total <= 0 || entries.length === 0) {
-    body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">Enter a total charitable budget and at least one entry with a multiplier.</td></tr>';
+    body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);">Enter a total charitable budget and at least one entry with a multiplier.</td></tr>';
     note.innerHTML = "Enter a total budget (for example 50000) to compare every combination of your entries, ranked by net after-tax benefit.";
     return;
   }
@@ -1170,7 +1176,7 @@ function renderCombos() {
       label: picked.map(d => escHtml(d.name.trim() || "Entry")).join(" + "),
       split: picked.length === 1 ? fmt(total) : picked.map(() => fmt(share)).join(" + "),
       back,
-      net: r.charityTaxSavings + back - r.totalCashOutlay,
+      net: r.charityTaxSavings + back - r.totalCashOutlay - r.totalFees,
       ...r
     });
   }
@@ -1182,10 +1188,11 @@ function renderCombos() {
       <td>${fmt(r.incomeTax)}</td>
       <td>${fmt(r.charityTaxSavings)}</td>
       <td>${fmt(r.back)}</td>
+      <td>${fmt(r.totalFees)}</td>
       <td style="color:${r.net >= 0 ? "var(--green)" : "var(--red)"}">${fmt(r.net)}</td>
     </tr>`).join("");
   const best = results[0];
-  note.innerHTML = `<strong>Best:</strong> ${best.label} (${best.split}) &rarr; net benefit <strong>${fmt(best.net)}</strong> (tax saved ${fmt(best.charityTaxSavings)} + cash back ${fmt(best.back)} &minus; ${fmt(total)} contributed).` +
+  note.innerHTML = `<strong>Best:</strong> ${best.label} (${best.split}) &rarr; net benefit <strong>${fmt(best.net)}</strong> (tax saved ${fmt(best.charityTaxSavings)} + cash back ${fmt(best.back)} &minus; ${fmt(total)} contributed &minus; ${fmt(best.totalFees)} fees).` +
     ` Net benefit excludes the value of carryforwards${best.carryforward > 0 ? ` (this combination leaves ${fmt(best.carryforward)} federal carryforward)` : ""}.` +
     (maxSize < entries.length ? ` Only combinations of up to ${maxSize} entries are shown.` : "");
 }
