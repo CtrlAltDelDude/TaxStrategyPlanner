@@ -57,3 +57,5 @@ Each entry also has a **Fee ($)** (non-deductible, subtracted from net benefit, 
 The combination table also shows each combination's federal charitable carryforward.
 
 When a Total Charitable Budget is entered, the main Tax Summary shows the **best combination** (not every entry as typed). Clear the budget to use the entries as entered.
+
+The **Tax Summary Uses** dropdown (section 4) chooses what drives the main summary: the best combination (default), any specific combination from the table, the entries as entered, or no charitable giving.
