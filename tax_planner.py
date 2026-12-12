@@ -318,6 +318,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <label>Max Entries per Combination (blank = all)</label>
           <input type="number" id="maxCombo" placeholder="all" min="1" step="1" oninput="recalculate()" />
         </div>
+        <div style="margin-top:12px">
+          <label>Tax Summary Uses</label>
+          <select id="summaryBasis" onchange="desiredBasis = this.value; recalculate()">
+            <option value="best">Best combination (auto)</option>
+            <option value="entered">Entries as entered above</option>
+            <option value="none">No charitable giving</option>
+          </select>
+        </div>
         <div class="note-box">
           <strong>Order &amp; Category Caps:</strong> Entries are deducted strictly from <strong>#1 down to #N</strong>. Federal limits apply by category: generally 60%/50% of AGI for qualifying cash or 50%-limit gifts, 30% for appreciated capital-gain property/K-1 interests, and 20% for qualifying private foundations. These are not one combined 50% allowance. Excess amounts may carry forward for up to 5 years.
         </div>
@@ -518,7 +526,8 @@ const TAX_2026 = {
 };
 
 let donations = [];
-let usingBestCombo = false;
+let summaryLabel = "";
+let desiredBasis = "best";
 let nextId = 1;
 
 function num(id) {
@@ -813,8 +822,18 @@ function calcChildCredits(status, fedAGI, caAGI, kidsUnder17, otherDeps, childCa
 
 function recalculate() {
   const combos = computeCombos();
-  usingBestCombo = !!(combos && combos.results.length);
-  calculate(usingBestCombo ? combos.results[0].scenario : donations, false);
+  const hasCombos = !!(combos && combos.results.length);
+  let chosen = donations;
+  summaryLabel = "";
+  if (desiredBasis === "none") {
+    chosen = [];
+    summaryLabel = "no charitable giving";
+  } else if (desiredBasis !== "entered" && hasCombos) {
+    const pick = combos.results.find(r => r.key === desiredBasis) || combos.results[0];
+    chosen = pick.scenario;
+    summaryLabel = (pick === combos.results[0] && desiredBasis === "best" ? "best combination: " : "selected combination: ") + pick.label;
+  }
+  calculate(chosen, false);
 }
 
 function calculate(dons, silent) {
@@ -1089,7 +1108,7 @@ function calculate(dons, silent) {
   const netArbitrage = charityTaxSavings - totalCashOutlay - totalFees;
   document.getElementById("strategyNote").innerHTML = dons.length === 0
     ? `Add charitable or K-1 contributions above to see your sequential AGI cap usage and net tax savings.`
-    : `${usingBestCombo ? '<strong>Summary basis:</strong> best combination from your Total Charitable Budget (clear the budget to use entries as entered). ' : ''}<strong>Charitable / K-1 Impact:</strong> ${fmt(totalCashOutlay)} contributed${totalFees > 0 ? ` plus ${fmt(totalFees)} in fees` : ""} generated <strong>${fmt(fedCharity.generated)}</strong> in deductions, cutting 2026 tax by <strong>${fmt(charityTaxSavings)}</strong> (${netArbitrage >= 0 ? `<span style="color:var(--green)">+${fmt(netArbitrage)} net cash-flow gain</span>` : `${fmt(netArbitrage)} net after-tax cost`}${fedCharity.carryforward > 0 ? `, plus ${fmt(fedCharity.carryforward)} in federal 5-yr carryforward` : ""}).`;
+    : `${summaryLabel ? `<strong>Summary basis:</strong> ${summaryLabel}. ` : ''}<strong>Charitable / K-1 Impact:</strong> ${fmt(totalCashOutlay)} contributed${totalFees > 0 ? ` plus ${fmt(totalFees)} in fees` : ""} generated <strong>${fmt(fedCharity.generated)}</strong> in deductions, cutting 2026 tax by <strong>${fmt(charityTaxSavings)}</strong> (${netArbitrage >= 0 ? `<span style="color:var(--green)">+${fmt(netArbitrage)} net cash-flow gain</span>` : `${fmt(netArbitrage)} net after-tax cost`}${fedCharity.carryforward > 0 ? `, plus ${fmt(fedCharity.carryforward)} in federal 5-yr carryforward` : ""}).`;
 }
 
 function collectScenario() {
@@ -1109,6 +1128,7 @@ function applyScenario(scenario) {
       if (element.type === "checkbox") element.checked = Boolean(value);
       else element.value = value;
     });
+    desiredBasis = (scenario.inputs.summaryBasis) || "best";
   }
   if (scenario.year) document.getElementById("taxYear").value = scenario.year;
   if (scenario.state) document.getElementById("state").value = scenario.state;
@@ -1178,6 +1198,7 @@ function computeCombos() {
       split: picked.length === 1 ? fmt(total) : picked.map(() => fmt(share)).join(" + "),
       back,
       scenario,
+      key: picked.map(d => d.id).join(","),
       net: r.charityTaxSavings + back - r.totalCashOutlay - r.totalFees,
       ...r
     });
@@ -1196,6 +1217,10 @@ function renderCombos() {
     return;
   }
   const { results, entries, total, maxSize } = combos;
+  const sel = document.getElementById("summaryBasis");
+  sel.innerHTML = '<option value="best">Best combination (auto)</option><option value="entered">Entries as entered above</option><option value="none">No charitable giving</option>' +
+    results.map(r => `<option value="${r.key}">${r.label} (${r.split})</option>`).join("");
+  sel.value = [...results.map(r => r.key), "best", "entered", "none"].includes(desiredBasis) ? desiredBasis : "best";
   const base = calculate([], true);
   const baseRow = `
     <tr>
@@ -1234,6 +1259,7 @@ function clearAll() {
    "caSdi", "priorYearStateTax", "salesTax", "totalCharity", "maxCombo"].forEach(id => {
     document.getElementById(id).value = "";
   });
+  desiredBasis = "best";
   document.getElementById("obbbaCharityFloor").checked = true;
   document.getElementById("obbbaItemizedCap").checked = true;
   document.getElementById("taxYear").value = "2026";
