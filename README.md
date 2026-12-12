@@ -54,3 +54,4 @@ Enter a **Total Charitable Budget** in section 4. The planner splits it equally 
 Each entry has **Cash Back Later (%)** (share of the contribution you expect to recover, undiscounted) which is added to net benefit, and **Max Entries per Combination** limits combination size (blank = all).
 
 Each entry also has a **Fee ($)** (non-deductible, subtracted from net benefit, charged once per entry used in a combination).
+The combination table also shows each combination's federal charitable carryforward.

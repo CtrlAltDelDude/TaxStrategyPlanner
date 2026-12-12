@@ -367,6 +367,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
               <th>Tax Saved</th>
               <th>Cash Back Later</th>
               <th>Fees</th>
+              <th>Fed Carryforward</th>
               <th>Net Benefit</th>
             </tr>
           </thead>
@@ -1158,7 +1159,7 @@ function renderCombos() {
   const total = Math.max(0, num("totalCharity"));
   const entries = donations.filter(d => (d.mult || 0) > 0);
   if (total <= 0 || entries.length === 0) {
-    body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);">Enter a total charitable budget and at least one entry with a multiplier.</td></tr>';
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);">Enter a total charitable budget and at least one entry with a multiplier.</td></tr>';
     note.innerHTML = "Enter a total budget (for example 50000) to compare every combination of your entries, ranked by net after-tax benefit.";
     return;
   }
@@ -1189,6 +1190,7 @@ function renderCombos() {
       <td>${fmt(r.charityTaxSavings)}</td>
       <td>${fmt(r.back)}</td>
       <td>${fmt(r.totalFees)}</td>
+      <td>${fmt(r.carryforward)}</td>
       <td style="color:${r.net >= 0 ? "var(--green)" : "var(--red)"}">${fmt(r.net)}</td>
     </tr>`).join("");
   const best = results[0];
