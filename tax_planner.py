@@ -359,6 +359,23 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       </div>
 
       <div class="card">
+        <h2>Charitable &amp; K-1 Sequential Audit</h2>
+        <table>
+          <thead>
+            <tr>
+              <th># / Entry</th>
+              <th>Gross Ded.</th>
+              <th>Fed Used</th>
+              <th>CA Used</th>
+              <th>Fed Carryfwd</th>
+            </tr>
+          </thead>
+          <tbody id="charityOrderBody"></tbody>
+        </table>
+        <div class="note-box" id="strategyNote"></div>
+      </div>
+
+      <div class="card">
         <h2>Best Charitable Combination</h2>
         <table>
           <thead>
@@ -376,23 +393,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <tbody id="comboBody"></tbody>
         </table>
         <div class="note-box" id="comboNote"></div>
-      </div>
-
-      <div class="card">
-        <h2>Charitable &amp; K-1 Sequential Audit</h2>
-        <table>
-          <thead>
-            <tr>
-              <th># / Entry</th>
-              <th>Gross Ded.</th>
-              <th>Fed Used</th>
-              <th>CA Used</th>
-              <th>Fed Carryfwd</th>
-            </tr>
-          </thead>
-          <tbody id="charityOrderBody"></tbody>
-        </table>
-        <div class="note-box" id="strategyNote"></div>
       </div>
     </div>
   </div>
