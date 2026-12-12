@@ -64,7 +64,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   .donation-row {
     background: var(--card-alt); border: 1px solid var(--border); border-radius: 10px;
     padding: 12px; margin-bottom: 10px; display: grid;
-    grid-template-columns: 32px 1.35fr 0.95fr 0.8fr 1fr 1fr auto; gap: 8px; align-items: end;
+    grid-template-columns: 32px 1.35fr 0.95fr 0.8fr 0.9fr 0.8fr 1fr 1fr auto; gap: 8px; align-items: end;
   }
   @media (max-width: 820px) { .donation-row { grid-template-columns: 1fr 1fr; } }
   .order-badge {
@@ -308,6 +308,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <button class="btn" onclick="addDonationRow()">+ Add Donation / K-1</button>
         </h2>
         <div id="donationList"></div>
+        <div style="margin-top:12px">
+          <label>Total Charitable Budget for Combination Analysis ($) &mdash; split equally across each combination of the entries above</label>
+          <input type="number" id="totalCharity" placeholder="0" step="5000" oninput="recalculate()" />
+        </div>
+        <div style="margin-top:12px">
+          <label>Max Entries per Combination (blank = all)</label>
+          <input type="number" id="maxCombo" placeholder="all" min="1" step="1" oninput="recalculate()" />
+        </div>
         <div class="note-box">
           <strong>Order &amp; Category Caps:</strong> Entries are deducted strictly from <strong>#1 down to #N</strong>. Federal limits apply by category: generally 60%/50% of AGI for qualifying cash or 50%-limit gifts, 30% for appreciated capital-gain property/K-1 interests, and 20% for qualifying private foundations. These are not one combined 50% allowance. Excess amounts may carry forward for up to 5 years.
         </div>
@@ -346,6 +354,26 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           </thead>
           <tbody id="breakdownBody"></tbody>
         </table>
+      </div>
+
+      <div class="card">
+        <h2>Best Charitable Combination</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Combination (equal split)</th>
+              <th>Fed Deduction</th>
+              <th>Fed + State Tax</th>
+              <th>Tax Saved</th>
+              <th>Cash Back Later</th>
+              <th>Fees</th>
+              <th>Fed Carryforward</th>
+              <th>Net Benefit</th>
+            </tr>
+          </thead>
+          <tbody id="comboBody"></tbody>
+        </table>
+        <div class="note-box" id="comboNote"></div>
       </div>
 
       <div class="card">
@@ -603,6 +631,14 @@ function renderDonations() {
         <input type="number" value="${d.mult || ''}" placeholder="1" step="0.05" oninput="updateDonation(${d.id}, 'mult', parseFloat(this.value)||0)" />
       </div>
       <div>
+        <label>Fee ($)</label>
+        <input type="number" value="${d.fee || ''}" placeholder="0" step="100" title="Non-deductible fee paid for this entry (counted as a cost)" oninput="updateDonation(${d.id}, 'fee', parseFloat(this.value)||0)" />
+      </div>
+      <div>
+        <label>Cash Back Later (%)</label>
+        <input type="number" value="${d.returnPct || ''}" placeholder="0" step="5" title="Share of the contribution you expect to get back later (e.g., 100 if the investment is returned)" oninput="updateDonation(${d.id}, 'returnPct', parseFloat(this.value)||0)" />
+      </div>
+      <div>
         <label>Fed AGI Limit</label>
         <select onchange="updateDonation(${d.id}, 'fedPct', parseFloat(this.value))">
           <option value="0.60" ${d.fedPct===0.60?'selected':''}>60% AGI (Cash)</option>
@@ -632,7 +668,7 @@ function renderDonations() {
 }
 
 function addDonationRow() {
-  donations.push({ id: nextId++, name: "", amount: 0, mult: 1.0, fedPct: 0.30, caPct: 0.30 });
+  donations.push({ id: nextId++, name: "", amount: 0, mult: 1.0, returnPct: 0, fee: 0, fedPct: 0.30, caPct: 0.30 });
   renderDonations();
   recalculate();
 }
@@ -655,7 +691,7 @@ function moveDonation(id, delta) {
 function updateDonation(id, field, val) {
   const item = donations.find(d => d.id === id);
   if (item) {
-    if (field === "amount" || field === "mult") {
+    if (field === "amount" || field === "mult" || field === "returnPct" || field === "fee") {
       item[field] = Math.max(0, val);
     } else {
       item[field] = val;
@@ -773,6 +809,10 @@ function calcChildCredits(status, fedAGI, caAGI, kidsUnder17, otherDeps, childCa
 }
 
 function recalculate() {
+  calculate(donations, false);
+}
+
+function calculate(dons, silent) {
   const status = document.getElementById("filingStatus").value;
   const year = document.getElementById("taxYear").value;
   const state = document.getElementById("state").value;
@@ -851,7 +891,7 @@ function recalculate() {
   const credits = calcChildCredits(status, fedAGI, caAGI, kidsUnder17, otherDeps, childCareExp, depCareFSA, kidsUnder6);
 
   // 3. Charitable Deductions (Strict Sequential Order)
-  const fedCharityRaw = applyCharityOrdered(fedAGI, donations, "fedPct", 0.60);
+  const fedCharityRaw = applyCharityOrdered(fedAGI, dons, "fedPct", 0.60);
   const obbbaActive = year === "2026" || year === "2027";
   const charityFloor = obbbaActive && document.getElementById("obbbaCharityFloor").checked ? fedAGI * 0.005 : 0;
   const fedCharityAllowed = Math.max(0, fedCharityRaw.allowed - charityFloor);
@@ -860,7 +900,7 @@ function recalculate() {
     allowed: fedCharityAllowed,
     carryforward: fedCharityRaw.carryforward + fedCharityRaw.allowed - fedCharityAllowed
   };
-  const caCharity = applyCharityOrdered(caAGI, donations, "caPct", 0.50);
+  const caCharity = applyCharityOrdered(caAGI, dons, "caPct", 0.50);
 
   // 4. California Tax First (so CA income tax feeds into Federal SALT)
   const caRawItemized = mortgage + propTax + dmvTax + otherItem + caCharity.allowed;
@@ -939,7 +979,16 @@ function recalculate() {
     ? Math.max(0, calcProgressiveTax(Math.max(0, caAGI - baseCaDed), caCfg.brackets).tax - credits.caPersCredit - credits.totalCaChildCredits)
     : caTax;
   const charityTaxSavings = (baseFedTax + baseCaTax) - (fedTax + caTax);
-  const totalCashOutlay = donations.reduce((s, d) => s + (d.amount || 0), 0);
+  const totalCashOutlay = dons.reduce((sum, d) => sum + (d.amount || 0), 0);
+  const totalFees = dons.reduce((sum, d) => sum + (d.fee || 0), 0);
+
+  if (silent) {
+    return {
+      totalTax, incomeTax: fedTax + caTax, charityTaxSavings, totalCashOutlay, totalFees,
+      generated: fedCharity.generated, fedAllowed: fedCharity.allowed, caAllowed: caCharity.allowed,
+      carryforward: fedCharity.carryforward
+    };
+  }
 
   // Top Cards
   document.getElementById("summaryTitle").textContent = `${year} Tax Summary (After Credits)`;
@@ -1031,10 +1080,10 @@ function recalculate() {
     `;
   }
 
-  const netArbitrage = charityTaxSavings - totalCashOutlay;
+  const netArbitrage = charityTaxSavings - totalCashOutlay - totalFees;
   document.getElementById("strategyNote").innerHTML = donations.length === 0
     ? `Add charitable or K-1 contributions above to see your sequential AGI cap usage and net tax savings.`
-    : `<strong>Charitable / K-1 Impact:</strong> ${fmt(totalCashOutlay)} contributed generated <strong>${fmt(fedCharity.generated)}</strong> in deductions, cutting 2026 tax by <strong>${fmt(charityTaxSavings)}</strong> (${netArbitrage >= 0 ? `<span style="color:var(--green)">+${fmt(netArbitrage)} net cash-flow gain</span>` : `${fmt(netArbitrage)} net after-tax cost`}${fedCharity.carryforward > 0 ? `, plus ${fmt(fedCharity.carryforward)} in federal 5-yr carryforward` : ""}).`;
+    : `<strong>Charitable / K-1 Impact:</strong> ${fmt(totalCashOutlay)} contributed${totalFees > 0 ? ` plus ${fmt(totalFees)} in fees` : ""} generated <strong>${fmt(fedCharity.generated)}</strong> in deductions, cutting 2026 tax by <strong>${fmt(charityTaxSavings)}</strong> (${netArbitrage >= 0 ? `<span style="color:var(--green)">+${fmt(netArbitrage)} net cash-flow gain</span>` : `${fmt(netArbitrage)} net after-tax cost`}${fedCharity.carryforward > 0 ? `, plus ${fmt(fedCharity.carryforward)} in federal 5-yr carryforward` : ""}).`;
 }
 
 function collectScenario() {
@@ -1104,12 +1153,58 @@ async function syncRules() {
   }
 }
 
+function renderCombos() {
+  const body = document.getElementById("comboBody");
+  const note = document.getElementById("comboNote");
+  const total = Math.max(0, num("totalCharity"));
+  const entries = donations.filter(d => (d.mult || 0) > 0);
+  if (total <= 0 || entries.length === 0) {
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);">Enter a total charitable budget and at least one entry with a multiplier.</td></tr>';
+    note.innerHTML = "Enter a total budget (for example 50000) to compare every combination of your entries, ranked by net after-tax benefit.";
+    return;
+  }
+  const userMax = Math.floor(num("maxCombo"));
+  const maxSize = userMax >= 1 ? Math.min(userMax, entries.length) : (entries.length > 10 ? 3 : entries.length);
+  const results = [];
+  for (let mask = 1; mask < (1 << entries.length); mask++) {
+    const picked = entries.filter((_, i) => mask & (1 << i));
+    if (picked.length > maxSize) continue;
+    const share = total / picked.length;
+    const scenario = picked.map(d => ({ ...d, amount: share }));
+    const r = calculate(scenario, true);
+    const back = picked.reduce((sum, d) => sum + share * Math.max(0, d.returnPct || 0) / 100, 0);
+    results.push({
+      label: picked.map(d => escHtml(d.name.trim() || "Entry")).join(" + "),
+      split: picked.length === 1 ? fmt(total) : picked.map(() => fmt(share)).join(" + "),
+      back,
+      net: r.charityTaxSavings + back - r.totalCashOutlay - r.totalFees,
+      ...r
+    });
+  }
+  results.sort((a, b) => b.net - a.net);
+  body.innerHTML = results.map((r, i) => `
+    <tr class="${i === 0 ? "highlight" : ""}">
+      <td>${i === 0 ? "&#9733; " : ""}${r.label}<br><span style="color:var(--muted);font-size:0.76rem">${r.split}</span></td>
+      <td>${fmt(r.fedAllowed)}</td>
+      <td>${fmt(r.incomeTax)}</td>
+      <td>${fmt(r.charityTaxSavings)}</td>
+      <td>${fmt(r.back)}</td>
+      <td>${fmt(r.totalFees)}</td>
+      <td>${fmt(r.carryforward)}</td>
+      <td style="color:${r.net >= 0 ? "var(--green)" : "var(--red)"}">${fmt(r.net)}</td>
+    </tr>`).join("");
+  const best = results[0];
+  note.innerHTML = `<strong>Best:</strong> ${best.label} (${best.split}) &rarr; net benefit <strong>${fmt(best.net)}</strong> (tax saved ${fmt(best.charityTaxSavings)} + cash back ${fmt(best.back)} &minus; ${fmt(total)} contributed &minus; ${fmt(best.totalFees)} fees).` +
+    ` Net benefit excludes the value of carryforwards${best.carryforward > 0 ? ` (this combination leaves ${fmt(best.carryforward)} federal carryforward)` : ""}.` +
+    (maxSize < entries.length ? ` Only combinations of up to ${maxSize} entries are shown.` : "");
+}
+
 function clearAll() {
   ["grossIncome", "k401", "otherPretax", "depCareFSA", "hsa", "aboveLineOther",
    "kidsUnder17", "otherDependents", "childCareExpenses", "kidsUnder6",
    "mortgageInterest", "propertyTax", "dmvTax", "otherItemized", "ltcg", "stockComp", "esppIncome", "imputedIncome",
    "federalTaxPaid", "stateTaxPaid", "remainingPeriods", "fedPerCheck", "statePerCheck",
-   "caSdi", "priorYearStateTax", "salesTax"].forEach(id => {
+   "caSdi", "priorYearStateTax", "salesTax", "totalCharity", "maxCombo"].forEach(id => {
     document.getElementById(id).value = "";
   });
   document.getElementById("obbbaCharityFloor").checked = true;
@@ -1155,6 +1250,7 @@ const baseRecalculate = recalculate;
 let autosaveEnabled = false;
 recalculate = function () {
   baseRecalculate();
+  renderCombos();
   if (autosaveEnabled) scheduleSave();
 };
 

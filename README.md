@@ -47,3 +47,11 @@ Use the included launcher:
 ## Disclaimer
 
 This is a planning estimate, not tax advice or a substitute for a qualified preparer. State coverage outside California uses a mixture of no-income-tax, flat-tax, and clearly labeled generic progressive estimates. Verify every final estimate against the applicable filing-year IRS, FTB, and state revenue guidance.
+## Charitable Combination Analysis
+
+Enter a **Total Charitable Budget** in section 4. The planner splits it equally across every combination of your donation entries (2^N-1; capped at 3 entries per combination when you have more than 10) and ranks them by net benefit (tax saved minus amount contributed). Carryforward value is not counted.
+
+Each entry has **Cash Back Later (%)** (share of the contribution you expect to recover, undiscounted) which is added to net benefit, and **Max Entries per Combination** limits combination size (blank = all).
+
+Each entry also has a **Fee ($)** (non-deductible, subtracted from net benefit, charged once per entry used in a combination).
+The combination table also shows each combination's federal charitable carryforward.
