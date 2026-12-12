@@ -64,8 +64,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   .donation-row {
     background: var(--card-alt); border: 1px solid var(--border); border-radius: 10px;
     padding: 12px; margin-bottom: 10px; display: grid;
-    grid-template-columns: 36px repeat(4, minmax(0, 1fr)); gap: 10px 8px; align-items: end;
+    grid-template-columns: 36px repeat(5, minmax(0, 1fr)); gap: 10px 8px; align-items: end;
   }
+  .donation-row .row-actions { grid-column: span 2; }
   .donation-row .order-badge { grid-row: span 2; align-self: center; }
   .donation-row select, .donation-row input { min-width: 0; width: 100%; }
   @media (max-width: 560px) { .donation-row { grid-template-columns: 36px repeat(2, minmax(0, 1fr)); } }
@@ -311,7 +312,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         </h2>
         <div id="donationList"></div>
         <div style="margin-top:12px">
-          <label>Total Charitable Budget for Combination Analysis ($) &mdash; split equally across each combination of the entries above</label>
+          <label>Total Charitable Budget for Combination Analysis ($) &mdash; split across each combination of the entries above in proportion to the contribution amounts you typed</label>
           <input type="number" id="totalCharity" placeholder="0" step="5000" oninput="recalculate()" />
         </div>
         <div style="margin-top:12px">
@@ -388,7 +389,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         <table>
           <thead>
             <tr>
-              <th>Combination (equal split)</th>
+              <th>Combination (split)</th>
               <th>Fed Deduction</th>
               <th>Fed + State Tax</th>
               <th>Tax Saved</th>
@@ -644,7 +645,11 @@ function renderDonations() {
       </div>
       <div>
         <label>Fee ($)</label>
-        <input type="number" value="${d.fee || ''}" placeholder="0" step="100" title="Non-deductible fee paid for this entry (counted as a cost)" oninput="updateDonation(${d.id}, 'fee', parseFloat(this.value)||0)" />
+        <input type="number" value="${d.fee || ''}" placeholder="0" step="100" title="Non-deductible fee at the contribution amount typed here; scales proportionally when a combination uses a different amount" oninput="updateDonation(${d.id}, 'fee', parseFloat(this.value)||0)" />
+      </div>
+      <div>
+        <label>Fee (% of contribution)</label>
+        <input type="number" value="${d.feePct || ''}" placeholder="0" step="0.5" title="Non-deductible fee as a percentage of the amount contributed; scales with the amount used in combinations" oninput="updateDonation(${d.id}, 'feePct', parseFloat(this.value)||0)" />
       </div>
       <div>
         <label>Cash Back Later (%)</label>
@@ -667,7 +672,7 @@ function renderDonations() {
           <option value="0.20" ${d.caPct===0.20?'selected':''}>20% AGI</option>
         </select>
       </div>
-      <div>
+      <div class="row-actions">
         <div class="order-actions">
           <button class="row-btn" onclick="moveDonation(${d.id}, -1)" ${idx===0?'disabled':''} title="Move up">&uarr;</button>
           <button class="row-btn" onclick="moveDonation(${d.id}, 1)" ${idx===donations.length-1?'disabled':''} title="Move down">&darr;</button>
@@ -680,7 +685,7 @@ function renderDonations() {
 }
 
 function addDonationRow() {
-  donations.push({ id: nextId++, name: "", amount: 0, mult: 1.0, returnPct: 0, fee: 0, fedPct: 0.30, caPct: 0.30 });
+  donations.push({ id: nextId++, name: "", amount: 0, mult: 1.0, returnPct: 0, fee: 0, feePct: 0, fedPct: 0.30, caPct: 0.30 });
   renderDonations();
   recalculate();
 }
@@ -703,7 +708,7 @@ function moveDonation(id, delta) {
 function updateDonation(id, field, val) {
   const item = donations.find(d => d.id === id);
   if (item) {
-    if (field === "amount" || field === "mult" || field === "returnPct" || field === "fee") {
+    if (field === "amount" || field === "mult" || field === "returnPct" || field === "fee" || field === "feePct") {
       item[field] = Math.max(0, val);
     } else {
       item[field] = val;
@@ -834,6 +839,14 @@ function recalculate() {
     summaryLabel = (pick === combos.results[0] && desiredBasis === "best" ? "best combination: " : "selected combination: ") + pick.label;
   }
   calculate(chosen, false);
+}
+
+// Flat fee scales with the amount used relative to the amount typed; percent fee applies to the amount used.
+function feeFor(d) {
+  const used = d.amount || 0;
+  const typed = d.baseAmount !== undefined ? d.baseAmount : used;
+  const flat = typed > 0 ? (d.fee || 0) * used / typed : (d.fee || 0);
+  return flat + used * (d.feePct || 0) / 100;
 }
 
 function calculate(dons, silent) {
@@ -1005,7 +1018,7 @@ function calculate(dons, silent) {
   // Baseline is the same full calculation with no donations, so itemized-cap and phase-out effects match.
   const charityTaxSavings = dons.length > 0 ? calculate([], true).incomeTax - (fedTax + caTax) : 0;
   const totalCashOutlay = dons.reduce((sum, d) => sum + (d.amount || 0), 0);
-  const totalFees = dons.reduce((sum, d) => sum + (d.fee || 0), 0);
+  const totalFees = dons.reduce((sum, d) => sum + feeFor(d), 0);
 
   if (silent) {
     return {
@@ -1189,13 +1202,15 @@ function computeCombos() {
   for (let mask = 1; mask < (1 << entries.length); mask++) {
     const picked = entries.filter((_, i) => mask & (1 << i));
     if (picked.length > maxSize) continue;
-    const share = total / picked.length;
-    const scenario = picked.map(d => ({ ...d, amount: share }));
+    // Split the budget in proportion to each entry's typed contribution (equal if none typed).
+    const weightSum = picked.reduce((sum, d) => sum + Math.max(0, d.amount || 0), 0);
+    const shares = picked.map(d => weightSum > 0 ? total * Math.max(0, d.amount || 0) / weightSum : total / picked.length);
+    const scenario = picked.map((d, i) => ({ ...d, baseAmount: d.amount, amount: shares[i] }));
     const r = calculate(scenario, true);
-    const back = picked.reduce((sum, d) => sum + share * Math.max(0, d.returnPct || 0) / 100, 0);
+    const back = picked.reduce((sum, d, i) => sum + shares[i] * Math.max(0, d.returnPct || 0) / 100, 0);
     results.push({
       label: picked.map(d => escHtml(d.name.trim() || "Entry")).join(" + "),
-      split: picked.length === 1 ? fmt(total) : picked.map(() => fmt(share)).join(" + "),
+      split: picked.length === 1 ? fmt(total) : shares.map(fmt).join(" + "),
       back,
       scenario,
       key: picked.map(d => d.id).join(","),
