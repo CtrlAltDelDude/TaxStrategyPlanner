@@ -55,3 +55,5 @@ Each entry has **Cash Back Later (%)** (share of the contribution you expect to 
 
 Each entry also has a **Fee ($)** (non-deductible, subtracted from net benefit, charged once per entry used in a combination).
 The combination table also shows each combination's federal charitable carryforward.
+
+When a Total Charitable Budget is entered, the main Tax Summary shows the **best combination** (not every entry as typed). Clear the budget to use the entries as entered.

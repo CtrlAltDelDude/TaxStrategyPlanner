@@ -518,6 +518,7 @@ const TAX_2026 = {
 };
 
 let donations = [];
+let usingBestCombo = false;
 let nextId = 1;
 
 function num(id) {
@@ -811,7 +812,9 @@ function calcChildCredits(status, fedAGI, caAGI, kidsUnder17, otherDeps, childCa
 }
 
 function recalculate() {
-  calculate(donations, false);
+  const combos = computeCombos();
+  usingBestCombo = !!(combos && combos.results.length);
+  calculate(usingBestCombo ? combos.results[0].scenario : donations, false);
 }
 
 function calculate(dons, silent) {
@@ -1056,10 +1059,10 @@ function calculate(dons, silent) {
 
   // Order Table
   const orderBody = document.getElementById("charityOrderBody");
-  if (donations.length === 0) {
+  if (dons.length === 0) {
     orderBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No charitable entries added.</td></tr>';
   } else {
-    orderBody.innerHTML = donations.map((d, idx) => {
+    orderBody.innerHTML = dons.map((d, idx) => {
       const res = fedCharity.perItem[idx];
       const caRes = caCharity.perItem[idx];
       const label = d.name.trim() ? escHtml(d.name) : `Entry #${idx + 1}`;
@@ -1084,9 +1087,9 @@ function calculate(dons, silent) {
   }
 
   const netArbitrage = charityTaxSavings - totalCashOutlay - totalFees;
-  document.getElementById("strategyNote").innerHTML = donations.length === 0
+  document.getElementById("strategyNote").innerHTML = dons.length === 0
     ? `Add charitable or K-1 contributions above to see your sequential AGI cap usage and net tax savings.`
-    : `<strong>Charitable / K-1 Impact:</strong> ${fmt(totalCashOutlay)} contributed${totalFees > 0 ? ` plus ${fmt(totalFees)} in fees` : ""} generated <strong>${fmt(fedCharity.generated)}</strong> in deductions, cutting 2026 tax by <strong>${fmt(charityTaxSavings)}</strong> (${netArbitrage >= 0 ? `<span style="color:var(--green)">+${fmt(netArbitrage)} net cash-flow gain</span>` : `${fmt(netArbitrage)} net after-tax cost`}${fedCharity.carryforward > 0 ? `, plus ${fmt(fedCharity.carryforward)} in federal 5-yr carryforward` : ""}).`;
+    : `${usingBestCombo ? '<strong>Summary basis:</strong> best combination from your Total Charitable Budget (clear the budget to use entries as entered). ' : ''}<strong>Charitable / K-1 Impact:</strong> ${fmt(totalCashOutlay)} contributed${totalFees > 0 ? ` plus ${fmt(totalFees)} in fees` : ""} generated <strong>${fmt(fedCharity.generated)}</strong> in deductions, cutting 2026 tax by <strong>${fmt(charityTaxSavings)}</strong> (${netArbitrage >= 0 ? `<span style="color:var(--green)">+${fmt(netArbitrage)} net cash-flow gain</span>` : `${fmt(netArbitrage)} net after-tax cost`}${fedCharity.carryforward > 0 ? `, plus ${fmt(fedCharity.carryforward)} in federal 5-yr carryforward` : ""}).`;
 }
 
 function collectScenario() {
@@ -1156,16 +1159,10 @@ async function syncRules() {
   }
 }
 
-function renderCombos() {
-  const body = document.getElementById("comboBody");
-  const note = document.getElementById("comboNote");
+function computeCombos() {
   const total = Math.max(0, num("totalCharity"));
   const entries = donations.filter(d => (d.mult || 0) > 0);
-  if (total <= 0 || entries.length === 0) {
-    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);">Enter a total charitable budget and at least one entry with a multiplier.</td></tr>';
-    note.innerHTML = "Enter a total budget (for example 50000) to compare every combination of your entries, ranked by net after-tax benefit.";
-    return;
-  }
+  if (total <= 0 || entries.length === 0) return null;
   const userMax = Math.floor(num("maxCombo"));
   const maxSize = userMax >= 1 ? Math.min(userMax, entries.length) : (entries.length > 10 ? 3 : entries.length);
   const results = [];
@@ -1180,11 +1177,25 @@ function renderCombos() {
       label: picked.map(d => escHtml(d.name.trim() || "Entry")).join(" + "),
       split: picked.length === 1 ? fmt(total) : picked.map(() => fmt(share)).join(" + "),
       back,
+      scenario,
       net: r.charityTaxSavings + back - r.totalCashOutlay - r.totalFees,
       ...r
     });
   }
   results.sort((a, b) => b.net - a.net);
+  return { results, entries, total, maxSize };
+}
+
+function renderCombos() {
+  const body = document.getElementById("comboBody");
+  const note = document.getElementById("comboNote");
+  const combos = computeCombos();
+  if (!combos) {
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);">Enter a total charitable budget and at least one entry with a multiplier.</td></tr>';
+    note.innerHTML = "Enter a total budget (for example 50000) to compare every combination of your entries, ranked by net after-tax benefit.";
+    return;
+  }
+  const { results, entries, total, maxSize } = combos;
   const base = calculate([], true);
   const baseRow = `
     <tr>
