@@ -841,12 +841,12 @@ function recalculate() {
   calculate(chosen, false);
 }
 
-// Flat fee scales with the amount used relative to the amount typed; percent fee applies to the amount used.
+// A percent fee, when entered, replaces the flat fee; the flat fee scales with the amount used relative to the amount typed.
 function feeFor(d) {
   const used = d.amount || 0;
   const typed = d.baseAmount !== undefined ? d.baseAmount : used;
   const flat = typed > 0 ? (d.fee || 0) * used / typed : (d.fee || 0);
-  return flat + used * (d.feePct || 0) / 100;
+  return d.feePct > 0 ? used * d.feePct / 100 : flat;
 }
 
 function calculate(dons, silent) {
