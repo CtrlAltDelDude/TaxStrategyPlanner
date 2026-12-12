@@ -311,7 +311,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         </h2>
         <div id="donationList"></div>
         <div style="margin-top:12px">
-          <label>Total Charitable Budget for Combination Analysis ($) &mdash; split equally across each combination of the entries above</label>
+          <label>Total Charitable Budget for Combination Analysis ($) &mdash; split across each combination of the entries above in proportion to the contribution amounts you typed</label>
           <input type="number" id="totalCharity" placeholder="0" step="5000" oninput="recalculate()" />
         </div>
         <div style="margin-top:12px">
@@ -388,7 +388,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         <table>
           <thead>
             <tr>
-              <th>Combination (equal split)</th>
+              <th>Combination (split)</th>
               <th>Fed Deduction</th>
               <th>Fed + State Tax</th>
               <th>Tax Saved</th>
@@ -1189,13 +1189,15 @@ function computeCombos() {
   for (let mask = 1; mask < (1 << entries.length); mask++) {
     const picked = entries.filter((_, i) => mask & (1 << i));
     if (picked.length > maxSize) continue;
-    const share = total / picked.length;
-    const scenario = picked.map(d => ({ ...d, amount: share }));
+    // Split the budget in proportion to each entry's typed contribution (equal if none typed).
+    const weightSum = picked.reduce((sum, d) => sum + Math.max(0, d.amount || 0), 0);
+    const shares = picked.map(d => weightSum > 0 ? total * Math.max(0, d.amount || 0) / weightSum : total / picked.length);
+    const scenario = picked.map((d, i) => ({ ...d, amount: shares[i] }));
     const r = calculate(scenario, true);
-    const back = picked.reduce((sum, d) => sum + share * Math.max(0, d.returnPct || 0) / 100, 0);
+    const back = picked.reduce((sum, d, i) => sum + shares[i] * Math.max(0, d.returnPct || 0) / 100, 0);
     results.push({
       label: picked.map(d => escHtml(d.name.trim() || "Entry")).join(" + "),
-      split: picked.length === 1 ? fmt(total) : picked.map(() => fmt(share)).join(" + "),
+      split: picked.length === 1 ? fmt(total) : shares.map(fmt).join(" + "),
       back,
       scenario,
       key: picked.map(d => d.id).join(","),
