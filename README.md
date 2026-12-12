@@ -59,3 +59,5 @@ The combination table also shows each combination's federal charitable carryforw
 When a Total Charitable Budget is entered, the main Tax Summary shows the **best combination** (not every entry as typed). Clear the budget to use the entries as entered.
 
 The **Tax Summary Uses** dropdown (section 4) chooses what drives the main summary: the best combination (default), any specific combination from the table, the entries as entered, or no charitable giving.
+
+Fees scale with the amount used: **Fee ($)** is the fee at the contribution typed on that entry (so $2,500 on $25,000 is 10% and becomes $5,000 if a combination uses $50,000); **Fee (%)** is a percentage of whatever amount is used.
