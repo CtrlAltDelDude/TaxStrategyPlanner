@@ -64,9 +64,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   .donation-row {
     background: var(--card-alt); border: 1px solid var(--border); border-radius: 10px;
     padding: 12px; margin-bottom: 10px; display: grid;
-    grid-template-columns: 32px 1.35fr 0.95fr 0.8fr 0.9fr 0.8fr 1fr 1fr auto; gap: 8px; align-items: end;
+    grid-template-columns: 36px repeat(4, minmax(0, 1fr)); gap: 10px 8px; align-items: end;
   }
-  @media (max-width: 820px) { .donation-row { grid-template-columns: 1fr 1fr; } }
+  .donation-row .order-badge { grid-row: span 2; align-self: center; }
+  .donation-row select, .donation-row input { min-width: 0; width: 100%; }
+  @media (max-width: 560px) { .donation-row { grid-template-columns: 36px repeat(2, minmax(0, 1fr)); } }
   .order-badge {
     background: rgba(56, 189, 248, 0.15); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3);
     border-radius: 6px; font-weight: 700; font-size: 0.8rem; height: 36px;
@@ -357,6 +359,23 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       </div>
 
       <div class="card">
+        <h2>Charitable &amp; K-1 Sequential Audit</h2>
+        <table>
+          <thead>
+            <tr>
+              <th># / Entry</th>
+              <th>Gross Ded.</th>
+              <th>Fed Used</th>
+              <th>CA Used</th>
+              <th>Fed Carryfwd</th>
+            </tr>
+          </thead>
+          <tbody id="charityOrderBody"></tbody>
+        </table>
+        <div class="note-box" id="strategyNote"></div>
+      </div>
+
+      <div class="card">
         <h2>Best Charitable Combination</h2>
         <table>
           <thead>
@@ -374,23 +393,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <tbody id="comboBody"></tbody>
         </table>
         <div class="note-box" id="comboNote"></div>
-      </div>
-
-      <div class="card">
-        <h2>Charitable &amp; K-1 Sequential Audit</h2>
-        <table>
-          <thead>
-            <tr>
-              <th># / Entry</th>
-              <th>Gross Ded.</th>
-              <th>Fed Used</th>
-              <th>CA Used</th>
-              <th>Fed Carryfwd</th>
-            </tr>
-          </thead>
-          <tbody id="charityOrderBody"></tbody>
-        </table>
-        <div class="note-box" id="strategyNote"></div>
       </div>
     </div>
   </div>
@@ -516,6 +518,7 @@ const TAX_2026 = {
 };
 
 let donations = [];
+let usingBestCombo = false;
 let nextId = 1;
 
 function num(id) {
@@ -809,7 +812,9 @@ function calcChildCredits(status, fedAGI, caAGI, kidsUnder17, otherDeps, childCa
 }
 
 function recalculate() {
-  calculate(donations, false);
+  const combos = computeCombos();
+  usingBestCombo = !!(combos && combos.results.length);
+  calculate(usingBestCombo ? combos.results[0].scenario : donations, false);
 }
 
 function calculate(dons, silent) {
@@ -978,7 +983,8 @@ function calculate(dons, silent) {
   const baseCaTax = state === "CA"
     ? Math.max(0, calcProgressiveTax(Math.max(0, caAGI - baseCaDed), caCfg.brackets).tax - credits.caPersCredit - credits.totalCaChildCredits)
     : caTax;
-  const charityTaxSavings = (baseFedTax + baseCaTax) - (fedTax + caTax);
+  // Baseline is the same full calculation with no donations, so itemized-cap and phase-out effects match.
+  const charityTaxSavings = dons.length > 0 ? calculate([], true).incomeTax - (fedTax + caTax) : 0;
   const totalCashOutlay = dons.reduce((sum, d) => sum + (d.amount || 0), 0);
   const totalFees = dons.reduce((sum, d) => sum + (d.fee || 0), 0);
 
@@ -1053,10 +1059,10 @@ function calculate(dons, silent) {
 
   // Order Table
   const orderBody = document.getElementById("charityOrderBody");
-  if (donations.length === 0) {
+  if (dons.length === 0) {
     orderBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No charitable entries added.</td></tr>';
   } else {
-    orderBody.innerHTML = donations.map((d, idx) => {
+    orderBody.innerHTML = dons.map((d, idx) => {
       const res = fedCharity.perItem[idx];
       const caRes = caCharity.perItem[idx];
       const label = d.name.trim() ? escHtml(d.name) : `Entry #${idx + 1}`;
@@ -1081,9 +1087,9 @@ function calculate(dons, silent) {
   }
 
   const netArbitrage = charityTaxSavings - totalCashOutlay - totalFees;
-  document.getElementById("strategyNote").innerHTML = donations.length === 0
+  document.getElementById("strategyNote").innerHTML = dons.length === 0
     ? `Add charitable or K-1 contributions above to see your sequential AGI cap usage and net tax savings.`
-    : `<strong>Charitable / K-1 Impact:</strong> ${fmt(totalCashOutlay)} contributed${totalFees > 0 ? ` plus ${fmt(totalFees)} in fees` : ""} generated <strong>${fmt(fedCharity.generated)}</strong> in deductions, cutting 2026 tax by <strong>${fmt(charityTaxSavings)}</strong> (${netArbitrage >= 0 ? `<span style="color:var(--green)">+${fmt(netArbitrage)} net cash-flow gain</span>` : `${fmt(netArbitrage)} net after-tax cost`}${fedCharity.carryforward > 0 ? `, plus ${fmt(fedCharity.carryforward)} in federal 5-yr carryforward` : ""}).`;
+    : `${usingBestCombo ? '<strong>Summary basis:</strong> best combination from your Total Charitable Budget (clear the budget to use entries as entered). ' : ''}<strong>Charitable / K-1 Impact:</strong> ${fmt(totalCashOutlay)} contributed${totalFees > 0 ? ` plus ${fmt(totalFees)} in fees` : ""} generated <strong>${fmt(fedCharity.generated)}</strong> in deductions, cutting 2026 tax by <strong>${fmt(charityTaxSavings)}</strong> (${netArbitrage >= 0 ? `<span style="color:var(--green)">+${fmt(netArbitrage)} net cash-flow gain</span>` : `${fmt(netArbitrage)} net after-tax cost`}${fedCharity.carryforward > 0 ? `, plus ${fmt(fedCharity.carryforward)} in federal 5-yr carryforward` : ""}).`;
 }
 
 function collectScenario() {
@@ -1153,16 +1159,10 @@ async function syncRules() {
   }
 }
 
-function renderCombos() {
-  const body = document.getElementById("comboBody");
-  const note = document.getElementById("comboNote");
+function computeCombos() {
   const total = Math.max(0, num("totalCharity"));
   const entries = donations.filter(d => (d.mult || 0) > 0);
-  if (total <= 0 || entries.length === 0) {
-    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);">Enter a total charitable budget and at least one entry with a multiplier.</td></tr>';
-    note.innerHTML = "Enter a total budget (for example 50000) to compare every combination of your entries, ranked by net after-tax benefit.";
-    return;
-  }
+  if (total <= 0 || entries.length === 0) return null;
   const userMax = Math.floor(num("maxCombo"));
   const maxSize = userMax >= 1 ? Math.min(userMax, entries.length) : (entries.length > 10 ? 3 : entries.length);
   const results = [];
@@ -1177,12 +1177,38 @@ function renderCombos() {
       label: picked.map(d => escHtml(d.name.trim() || "Entry")).join(" + "),
       split: picked.length === 1 ? fmt(total) : picked.map(() => fmt(share)).join(" + "),
       back,
+      scenario,
       net: r.charityTaxSavings + back - r.totalCashOutlay - r.totalFees,
       ...r
     });
   }
   results.sort((a, b) => b.net - a.net);
-  body.innerHTML = results.map((r, i) => `
+  return { results, entries, total, maxSize };
+}
+
+function renderCombos() {
+  const body = document.getElementById("comboBody");
+  const note = document.getElementById("comboNote");
+  const combos = computeCombos();
+  if (!combos) {
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);">Enter a total charitable budget and at least one entry with a multiplier.</td></tr>';
+    note.innerHTML = "Enter a total budget (for example 50000) to compare every combination of your entries, ranked by net after-tax benefit.";
+    return;
+  }
+  const { results, entries, total, maxSize } = combos;
+  const base = calculate([], true);
+  const baseRow = `
+    <tr>
+      <td>No charitable giving (baseline)</td>
+      <td>${fmt(0)}</td>
+      <td>${fmt(base.incomeTax)}</td>
+      <td>${fmt(0)}</td>
+      <td>${fmt(0)}</td>
+      <td>${fmt(0)}</td>
+      <td>${fmt(0)}</td>
+      <td>${fmt(0)}</td>
+    </tr>`;
+  body.innerHTML = baseRow + results.map((r, i) => `
     <tr class="${i === 0 ? "highlight" : ""}">
       <td>${i === 0 ? "&#9733; " : ""}${r.label}<br><span style="color:var(--muted);font-size:0.76rem">${r.split}</span></td>
       <td>${fmt(r.fedAllowed)}</td>
@@ -1194,8 +1220,9 @@ function renderCombos() {
       <td style="color:${r.net >= 0 ? "var(--green)" : "var(--red)"}">${fmt(r.net)}</td>
     </tr>`).join("");
   const best = results[0];
+  const baseNote = ` Without any charitable giving your Fed + State tax would be <strong>${fmt(base.incomeTax)}</strong> (${fmt(base.totalTax)} including payroll tax).`;
   note.innerHTML = `<strong>Best:</strong> ${best.label} (${best.split}) &rarr; net benefit <strong>${fmt(best.net)}</strong> (tax saved ${fmt(best.charityTaxSavings)} + cash back ${fmt(best.back)} &minus; ${fmt(total)} contributed &minus; ${fmt(best.totalFees)} fees).` +
-    ` Net benefit excludes the value of carryforwards${best.carryforward > 0 ? ` (this combination leaves ${fmt(best.carryforward)} federal carryforward)` : ""}.` +
+    ` ${baseNote} Net benefit excludes the value of carryforwards${best.carryforward > 0 ? ` (this combination leaves ${fmt(best.carryforward)} federal carryforward)` : ""}.` +
     (maxSize < entries.length ? ` Only combinations of up to ${maxSize} entries are shown.` : "");
 }
 
