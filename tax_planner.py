@@ -64,9 +64,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   .donation-row {
     background: var(--card-alt); border: 1px solid var(--border); border-radius: 10px;
     padding: 12px; margin-bottom: 10px; display: grid;
-    grid-template-columns: 32px 1.35fr 0.95fr 0.8fr 0.9fr 0.8fr 1fr 1fr auto; gap: 8px; align-items: end;
+    grid-template-columns: 36px repeat(4, minmax(0, 1fr)); gap: 10px 8px; align-items: end;
   }
-  @media (max-width: 820px) { .donation-row { grid-template-columns: 1fr 1fr; } }
+  .donation-row .order-badge { grid-row: span 2; align-self: center; }
+  .donation-row select, .donation-row input { min-width: 0; width: 100%; }
+  @media (max-width: 560px) { .donation-row { grid-template-columns: 36px repeat(2, minmax(0, 1fr)); } }
   .order-badge {
     background: rgba(56, 189, 248, 0.15); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3);
     border-radius: 6px; font-weight: 700; font-size: 0.8rem; height: 36px;
