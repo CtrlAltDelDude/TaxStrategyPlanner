@@ -980,7 +980,8 @@ function calculate(dons, silent) {
   const baseCaTax = state === "CA"
     ? Math.max(0, calcProgressiveTax(Math.max(0, caAGI - baseCaDed), caCfg.brackets).tax - credits.caPersCredit - credits.totalCaChildCredits)
     : caTax;
-  const charityTaxSavings = (baseFedTax + baseCaTax) - (fedTax + caTax);
+  // Baseline is the same full calculation with no donations, so itemized-cap and phase-out effects match.
+  const charityTaxSavings = dons.length > 0 ? calculate([], true).incomeTax - (fedTax + caTax) : 0;
   const totalCashOutlay = dons.reduce((sum, d) => sum + (d.amount || 0), 0);
   const totalFees = dons.reduce((sum, d) => sum + (d.fee || 0), 0);
 
@@ -1184,7 +1185,19 @@ function renderCombos() {
     });
   }
   results.sort((a, b) => b.net - a.net);
-  body.innerHTML = results.map((r, i) => `
+  const base = calculate([], true);
+  const baseRow = `
+    <tr>
+      <td>No charitable giving (baseline)</td>
+      <td>${fmt(0)}</td>
+      <td>${fmt(base.incomeTax)}</td>
+      <td>${fmt(0)}</td>
+      <td>${fmt(0)}</td>
+      <td>${fmt(0)}</td>
+      <td>${fmt(0)}</td>
+      <td>${fmt(0)}</td>
+    </tr>`;
+  body.innerHTML = baseRow + results.map((r, i) => `
     <tr class="${i === 0 ? "highlight" : ""}">
       <td>${i === 0 ? "&#9733; " : ""}${r.label}<br><span style="color:var(--muted);font-size:0.76rem">${r.split}</span></td>
       <td>${fmt(r.fedAllowed)}</td>
@@ -1196,8 +1209,9 @@ function renderCombos() {
       <td style="color:${r.net >= 0 ? "var(--green)" : "var(--red)"}">${fmt(r.net)}</td>
     </tr>`).join("");
   const best = results[0];
+  const baseNote = ` Without any charitable giving your Fed + State tax would be <strong>${fmt(base.incomeTax)}</strong> (${fmt(base.totalTax)} including payroll tax).`;
   note.innerHTML = `<strong>Best:</strong> ${best.label} (${best.split}) &rarr; net benefit <strong>${fmt(best.net)}</strong> (tax saved ${fmt(best.charityTaxSavings)} + cash back ${fmt(best.back)} &minus; ${fmt(total)} contributed &minus; ${fmt(best.totalFees)} fees).` +
-    ` Net benefit excludes the value of carryforwards${best.carryforward > 0 ? ` (this combination leaves ${fmt(best.carryforward)} federal carryforward)` : ""}.` +
+    ` ${baseNote} Net benefit excludes the value of carryforwards${best.carryforward > 0 ? ` (this combination leaves ${fmt(best.carryforward)} federal carryforward)` : ""}.` +
     (maxSize < entries.length ? ` Only combinations of up to ${maxSize} entries are shown.` : "");
 }
 
